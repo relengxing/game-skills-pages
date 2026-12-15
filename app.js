@@ -1,3 +1,5 @@
+import { addLocalPassages } from './local-reader.js';
+
 const byId = id => document.getElementById(id);
 const sheet = byId('sheet');
 const pageSize = 24;
@@ -73,6 +75,7 @@ function showEntry(e) {
   const citation = element('p');
   citation.append(source);
   body.append(citation);
+  addLocalPassages(body, e);
   for (const [label, value] of [['归属或来源', e.owner], ['效果摘记', e.summary], ['面板检索词', e.keywords], ['参数及出处', e.params], ['同名等级记录', e.grade]]) {
     if (value) body.append(element('p', label + '　' + value));
   }
