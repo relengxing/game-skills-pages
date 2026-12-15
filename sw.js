@@ -1,6 +1,6 @@
 const base = self.registration.scope;
 const prefix = 'game-skills:' + base + ':';
-const cacheName = prefix + 'bf34b17fdb321b7b';
+const cacheName = prefix + 'bdff30bdeff24195';
 const files = ["index.html", "app.js", "style.css", "manifest.webmanifest", "catalog.json", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files.map(file => new Request(new URL(file, base), {cache:'reload'})))));

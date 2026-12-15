@@ -67,10 +67,15 @@ function render() {
 function showEntry(e) {
   const body = byId('detail');
   body.replaceChildren(element('h2', e.name), element('small', e.type + ' · ' + e.status));
+  const chapter = chapters.get(e.chapter);
+  const source = link(chapter);
+  source.textContent = '查看章节原文 · ' + chapter.title;
+  const citation = element('p');
+  citation.append(source);
+  body.append(citation);
   for (const [label, value] of [['归属或来源', e.owner], ['效果摘记', e.summary], ['面板检索词', e.keywords], ['参数及出处', e.params], ['同名等级记录', e.grade]]) {
     if (value) body.append(element('p', label + '　' + value));
   }
-  body.append(link(chapters.get(e.chapter)));
   const details = element('details');
   const refs = element('div', '', 'chapters');
   for (const id of e.mentions.split('、')) {
