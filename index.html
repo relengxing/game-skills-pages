@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#173e38"><meta name="description" content="检索《游戏入侵》全书的技能、天赋、奇物与章节出处。">
+<title>游戏入侵 · 百科全书</title>
+<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css">
+<script src="./app.js" type="module"></script>
+</head>
+<body>
+<header><div class="bar"><span class="brand"><i aria-hidden="true">册</i> 载酒资料馆</span><button id="install">安装到手机</button></div>
+<div class="hero"><p>猫不秃 著</p><h1>游戏入侵<span>百科全书</span></h1><p id="coverage">全书技能、天赋与奇物索引</p></div></header>
+<main><section aria-label="检索与筛选"><label class="search"><span aria-hidden="true">⌕</span><input type="search" id="q" placeholder="搜索条目、持有者或效果" aria-label="搜索条目、持有者或效果"></label>
+<div class="filters"><label>资料范围<select id="scope"><option value="typed">已归类</option><option value="notes">有效果摘记</option><option value="pending">待考据</option><option value="all">全部资料</option></select></label><label>类别<select id="category"><option value="">全部类别</option></select></label></div></section>
+<div class="listhead"><h2>条目索引</h2><span id="count" role="status">正在载入…</span></div>
+<div id="results"></div><nav aria-label="分页"><button id="prev" disabled>上一页</button><span id="page"></span><button id="next" disabled>下一页</button></nav>
+<footer>含全书剧透 · 部分资料仍待考据 <span id="offline"></span></footer>
+</main><dialog id="sheet"><button class="close" aria-label="关闭详情">关闭</button><article id="detail"></article></dialog></body></html>
