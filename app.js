@@ -16,9 +16,10 @@ function element(tag, value, className) {
   return node;
 }
 
-function link(chapter, short = false) {
-  const a = element('a', short ? chapter.id : chapter.title);
-  a.href = chapter.url;
+function chapterLink(chapter, entryName, label) {
+  const a = element('a', label);
+  const term = encodeURIComponent(entryName).replaceAll('-', '%2D');
+  a.href = chapter.url + '#:~:text=' + term;
   a.target = '_blank';
   a.rel = 'noopener';
   return a;
@@ -56,7 +57,13 @@ function render() {
     name.append(element('b', e.name), element('small', e.type));
     button.append(name, element('p', e.summary || e.owner || e.status), element('i', e.chapter === '活动番外' ? e.chapter : '第 ' + e.chapter + ' 章'));
     button.onclick = () => showEntry(e);
-    rows.append(button);
+    const chapter = chapters.get(e.chapter);
+    const source = chapterLink(chapter, e.name, '读原文');
+    source.className = 'entry-source';
+    source.setAttribute('aria-label', e.name + ' · 读番茄原文 · ' + chapter.title);
+    const row = element('div', '', 'entry-row');
+    row.append(button, source);
+    rows.append(row);
   }
   if (!matches.length) rows.append(element('p', '没有找到匹配条目。可以更换关键词或扩大资料范围。'));
   const pages = Math.ceil(matches.length / pageSize);
@@ -70,8 +77,7 @@ function showEntry(e) {
   const body = byId('detail');
   body.replaceChildren(element('h2', e.name), element('small', e.type + ' · ' + e.status));
   const chapter = chapters.get(e.chapter);
-  const source = link(chapter);
-  source.textContent = '查看章节原文 · ' + chapter.title;
+  const source = chapterLink(chapter, e.name, '查看章节原文 · ' + chapter.title);
   const citation = element('p');
   citation.append(source);
   body.append(citation);
@@ -82,7 +88,7 @@ function showEntry(e) {
   const details = element('details');
   const refs = element('div', '', 'chapters');
   for (const id of e.mentions.split('、')) {
-    if (chapters.has(id)) refs.append(link(chapters.get(id), true));
+    if (chapters.has(id)) refs.append(chapterLink(chapters.get(id), e.name, id));
   }
   details.append(element('summary', '同名命中章节（' + refs.childElementCount + '）'), refs);
   body.append(details);
