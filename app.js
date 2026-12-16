@@ -1,16 +1,15 @@
+import './indexing.js';
+import { directory } from './rail.js';
 import { setupPersonal } from './personal.js';
 import { addLocalPassages } from './local-reader.js';
 
 const byId = id => document.getElementById(id);
 const sheet = byId('sheet');
-const pageSize = 24;
 const trail = [];
 let entries = [];
 let entryById = new Map();
 let personal = false;
 let chapters = new Map();
-let matches = [];
-let page = 0;
 let installPrompt;
 
 function element(tag, value, className) {
@@ -33,9 +32,44 @@ function chapterLink(chapter, entryName, label) {
   return a;
 }
 
-function inScope(entry) {
+
+const emptyFilter = { scope: 'typed', type: '', family: '' };
+let active = { ...emptyFilter };
+let byChapter = false;
+let savedOnly = false;
+let beforeSaved;
+let viewing = null;
+const search = byId('q');
+const bookmarks = new Set();
+try {
+  for (const id of JSON.parse(localStorage.getItem('bookmarks') || '[]')) bookmarks.add(id);
+} catch { /* Keep in-memory bookmarks when storage is disabled. */ }
+
+const families = ['全部', '技能', '天赋', '奇物', '珍宝', '道具', '装备', '其他'];
+function familyOf(type) {
+  if (/技能|技$|技巧$|特殊能力|秩序能力/.test(type)) return '技能';
+  if (/天赋/.test(type)) return '天赋';
+  if (/奇物|遗物|圣物/.test(type)) return '奇物';
+  if (/珍宝|瑰宝|宝石/.test(type)) return '珍宝';
+  if (/装备/.test(type)) return '装备';
+  if (/道具|物品|药剂|炼金|造物|料理|材料|弹药|契约物|钥匙/.test(type)) return '道具';
+  return '其他';
+}
+
+function emblem(e) {
+  const icon = element('span', '', 'emblem');
+  icon.setAttribute('aria-hidden', 'true');
+  const number = /药剂|炼金|料理/.test(e.type) ? 5 : /钥匙/.test(e.type) ? 7 :
+    /独立技能|装备技能|技巧|战技/.test(e.type) ? 9 :
+    ({ 技能: 0, 道具: 1, 天赋: 2, 装备: 3, 珍宝: 4, 奇物: 6 })[e.family] ?? 8;
+  icon.classList.add('emblem-' + number);
+  icon.style.setProperty('--sprite', number);
+  return icon;
+}
+
+function inScope(entry, scope) {
   const pending = ['名称待辨', '面板待分类'].includes(entry.status);
-  switch (byId('scope').value) {
+  switch (scope) {
     case 'typed':
       if (personal && entry.type === '名称线索') return false;
       return !pending || (personal && entry.status === '面板待分类' && entry.versions.length > 0);
@@ -49,30 +83,115 @@ function inScope(entry) {
 }
 
 function categories() {
-  const options = [...new Set(entries.filter(inScope).map(e => e.type))];
+  const options = [...new Set(entries.filter(e => inScope(e, byId('scope').value)).map(e => e.type))];
   options.sort((a, b) => a.localeCompare(b, 'zh-CN'));
   byId('category').replaceChildren(new Option('全部类别', ''), ...options.map(v => new Option(v, v)));
 }
 
+
 function queryText() {
-  return byId('q').value.toLowerCase().trim();
+  return search.value.toLowerCase().trim();
+}
+
+function rowFor(e) {
+  if (!e.row) {
+    const row = element('button', '', 'entry');
+    const info = element('span', '', 'row-info');
+    const source = e.owner || e.owners?.[0] || '';
+    const metadata = element('small', e.type + (source ? ' · ' + source : ''));
+    info.append(element('b', e.name), metadata);
+    row.entry = e;
+    row.append(emblem(e), info, element('span', chapterName(e.chapter), 'row-chapter'));
+    e.row = row;
+  }
+  e.row.classList.toggle('bookmarked', bookmarks.has(e.id));
+  return e.row;
+}
+const render = directory(rowFor, entry => showEntry(entry));
+
+function updateTabs() {
+  const selected = active.family || '全部';
+  for (const tab of byId('tabs').children) {
+    tab.setAttribute('aria-pressed', selected === tab.textContent && !active.type);
+  }
+}
+function resetAll() {
+  search.value = '';
+  active = { ...emptyFilter };
+  savedOnly = false;
+  beforeSaved = undefined;
+  byId('tabs').scrollLeft = 0;
+  filter();
+}
+
+for (const family of families) {
+  const tab = element('button', family);
+  tab.onclick = () => {
+    active.type = '';
+    active.family = family === '全部' ? '' : family;
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    filter();
+  };
+  byId('tabs').append(tab);
+}
+updateTabs();
+
+function groupFor(e, query) {
+  if (byChapter) {
+    const start = Math.floor((Number(e.chapter) - 1) / 100) * 100 + 1;
+    if (!Number.isFinite(start)) return { key: '番', label: '番外' };
+    return { key: String(start), label: '第 ' + start + '–' + Math.min(start + 99, 1458) + ' 章' };
+  }
+  if (query && e.direct) return { key: '名', label: '名称匹配' };
+  return { key: e.initial, label: e.initial };
 }
 
 function filter() {
   const query = queryText();
-  const type = byId('category').value;
-  matches = entries.filter(e => inScope(e) && (!type || type === e.type) && e.search.includes(query));
-  if (query) {
-    // Name matches take precedence over passing mentions in other entries.
-    function rank(entry) {
-      const name = entry.name.toLowerCase();
-      if (name === query || entry.aliases?.includes(query)) return 0;
-      return name.includes(query) ? 1 : 2;
-    }
-    matches.sort((a, b) => rank(a) - rank(b));
+  const letters = query.replaceAll('ü', 'v').replace(/[\s']/g, '');
+  const latin = /^[a-z0-9]+$/.test(letters);
+  const matches = entries.filter(e => {
+    if (savedOnly && !bookmarks.has(e.id)) return false;
+    if (active.type && active.type !== e.type) return false;
+    if (active.family && active.family !== e.family) return false;
+    if (!inScope(e, active.scope)) return false;
+    if (!query) return true;
+    const name = e.name.toLowerCase();
+    e.direct = name.includes(query) || e.aliases?.some(alias => alias.toLowerCase().includes(query)) ||
+      (latin && (e.pinyin.includes(letters) || e.initials.includes(letters)));
+    e.priority = name === query || e.pinyin === letters || e.initials === letters ? 0 :
+      name.startsWith(query) || e.pinyin.startsWith(letters) || e.initials.startsWith(letters) ? 1 : 2;
+    return e.direct || e.search.includes(query) || (latin && e.people.includes(letters));
+  });
+  if (byChapter) matches.sort((a, b) => (Number(a.chapter) || Infinity) - (Number(b.chapter) || Infinity));
+  else if (query) matches.sort((a, b) => (a.direct ? a.priority : 3) - (b.direct ? b.priority : 3));
+  const sections = new Map();
+  for (const e of matches) {
+    const group = groupFor(e, query);
+    if (!sections.has(group.key)) sections.set(group.key, { ...group, items: [] });
+    sections.get(group.key).items.push(e);
   }
-  page = 0;
-  render();
+  const empty = element('div', '', 'empty');
+  const noBookmarks = savedOnly && !bookmarks.size;
+  empty.append(element('b', noBookmarks ? '还没有收藏' : '没有找到词条'),
+    element('p', noBookmarks ? '打开词条，点右上角的书签就能收藏。' : '试试更短的关键词，或扩大资料范围。'));
+  const clear = element('button', '返回全部词条');
+  clear.onclick = resetAll;
+  empty.append(clear);
+  updateTabs();
+  byId('count').textContent = matches.length.toLocaleString('zh-CN') + ' 条';
+  byId('clear').hidden = !search.value;
+  byId('saved').setAttribute('aria-pressed', String(savedOnly));
+  const scope = Array.from(byId('scope').options).find(o => o.value === active.scope);
+  const scopeChanged = active.scope !== (savedOnly ? 'all' : 'typed');
+  const changed = scopeChanged || active.type;
+  byId('reset').hidden = !changed && !savedOnly;
+  byId('reset').firstElementChild.textContent = [savedOnly && '收藏', active.type ||
+    (scopeChanged && scope.text)].filter(Boolean).join(' · ');
+  byId('filters').classList.toggle('filtered', Boolean(changed));
+  byId('sort').lastElementChild.textContent = byChapter ? '章节排序' : '拼音排序';
+  byId('track').classList.toggle('numbers', byChapter);
+  render([...sections.values()], empty);
 }
 
 function matchingVersion(entry) {
@@ -82,37 +201,6 @@ function matchingVersion(entry) {
     if (index >= 0) return index;
   }
   return entry.versions[entry.defaultIndex] ? entry.defaultIndex : 0;
-}
-
-function render() {
-  const rows = byId('results');
-  rows.replaceChildren();
-  for (const e of matches.slice(page * pageSize, (page + 1) * pageSize)) {
-    const button = element('button', '', 'entry');
-    const name = element('span');
-    const version = e.versions[matchingVersion(e)];
-    const subtitle = version ? e.type + ' · ' + version.descriptionType : e.type;
-    name.append(element('b', e.name), element('small', subtitle));
-    const snippet = version?.originalText || e.summary || e.owner || e.status;
-    button.append(name, element('p', snippet), element('i', chapterName(version?.chapter ?? e.chapter)));
-    button.onclick = () => showEntry(e);
-    const row = element('div', '', 'entry-row');
-    row.append(button);
-    const chapter = chapters.get(e.chapter);
-    if (!personal && chapter) {
-      const source = chapterLink(chapter, e.name, '读原文');
-      source.className = 'entry-source';
-      source.setAttribute('aria-label', e.name + ' · 读番茄原文 · ' + chapter.title);
-      row.append(source);
-    }
-    rows.append(row);
-  }
-  if (!matches.length) rows.append(element('p', '没有找到匹配条目。可以更换关键词或扩大资料范围。'));
-  const pages = Math.ceil(matches.length / pageSize);
-  byId('count').textContent = matches.length.toLocaleString('zh-CN') + ' 条';
-  byId('page').textContent = pages ? (page + 1) + ' / ' + pages : '0 / 0';
-  byId('prev').disabled = page === 0;
-  byId('next').disabled = page + 1 >= pages;
 }
 
 function addVersions(body, entry, index) {
@@ -169,7 +257,7 @@ function addVersions(body, entry, index) {
 
 function addRelated(body, entry) {
   const links = element('div', '', 'related');
-  for (const id of new Set(entry.relatedEntries)) {
+  for (const id of new Set(entry.relatedEntries || [])) {
     const other = entryById.get(id);
     if (!other || other.id === entry.id) continue;
     const button = element('button', other.name + ' · ' + other.type);
@@ -184,13 +272,21 @@ function addRelated(body, entry) {
 }
 
 function showEntry(e, index = matchingVersion(e), scroll = 0) {
+  viewing = e;
+  byId('star').hidden = false;
+  byId('star').setAttribute('aria-pressed', String(bookmarks.has(e.id)));
+  byId('star').setAttribute('aria-label', bookmarks.has(e.id) ? '取消收藏' : '收藏词条');
   const body = byId('detail');
   const title = element('h2', e.name);
   title.id = 'entry-title';
   const relatedOwners = (e.owners || []).filter(name => !e.owner?.includes(name));
   const byline = [e.type, e.owner, relatedOwners.join('、')];
   if (!personal) byline.push(e.status);
-  body.replaceChildren(title, element('small', byline.filter(Boolean).join(' · ')));
+  const head = element('div', '', 'detail-head');
+  const info = element('div');
+  info.append(title, element('small', byline.filter(Boolean).join(' · ')));
+  head.append(emblem(e), info);
+  body.replaceChildren(head);
   const chapter = chapters.get(e.chapter);
   if (personal) {
     addVersions(body, e, index);
@@ -231,17 +327,97 @@ sheet.onclose = () => {
   trail.length = 0;
   byId('back').hidden = true;
 };
-byId('q').oninput = filter;
-byId('scope').onchange = () => { categories(); filter(); };
-byId('category').onchange = filter;
-function turn(offset) {
-  page += offset;
-  render();
-  document.querySelector('.listhead').scrollIntoView();
+let changedBookmarks = false;
+byId('star').onclick = () => {
+  if (!viewing) return;
+  const saved = !bookmarks.has(viewing.id);
+  if (saved) bookmarks.add(viewing.id);
+  else bookmarks.delete(viewing.id);
+  try { localStorage.setItem('bookmarks', JSON.stringify([...bookmarks])); } catch { /* session only */ }
+  byId('star').setAttribute('aria-pressed', String(saved));
+  byId('star').setAttribute('aria-label', saved ? '取消收藏' : '收藏词条');
+  viewing.row?.classList.toggle('bookmarked', saved);
+  changedBookmarks = true;
+};
+sheet.addEventListener('close', () => {
+  if (savedOnly && changedBookmarks) filter();
+  changedBookmarks = false;
+  viewing = null;
+});
+byId('saved').onclick = () => {
+  savedOnly = !savedOnly;
+  if (savedOnly) {
+    beforeSaved = { active, byChapter, query: search.value, scrollTop: byId('viewport').scrollTop };
+    active = { ...emptyFilter, scope: 'all' };
+    search.value = '';
+  } else {
+    active = beforeSaved.active;
+    byChapter = beforeSaved.byChapter;
+    search.value = beforeSaved.query;
+  }
+  filter();
+  if (!savedOnly) {
+    byId('viewport').scrollTop = beforeSaved.scrollTop;
+    beforeSaved = undefined;
+  }
+};
+byId('reset').onclick = resetAll;
+byId('sort').onclick = () => { byChapter = !byChapter; filter(); };
+search.oninput = filter;
+search.onkeydown = event => {
+  if (event.key === 'Enter' && !event.isComposing) search.blur();
+};
+byId('clear').onclick = () => {
+  search.value = '';
+  filter();
+  search.focus();
+};
+byId('more').onclick = () => byId('menu').showModal();
+byId('filters').onclick = () => {
+  byId('scope').value = active.scope;
+  categories();
+  byId('category').value = active.type;
+  byId('options').showModal();
+};
+byId('scope').onchange = categories;
+byId('reset-filter').onclick = () => {
+  byId('scope').value = 'typed';
+  categories();
+};
+byId('filter-form').onsubmit = event => {
+  event.preventDefault();
+  active = { scope: byId('scope').value, type: byId('category').value, family: '' };
+  byId('options').close();
+  byId('tabs').scrollLeft = 0;
+  filter();
+};
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.querySelector('.close').onclick = () => dialog.close();
+  const handle = dialog.querySelector('.sheet-nav');
+  let pull = null;
+  handle.onpointerdown = event => {
+    if (!event.isPrimary || event.button || event.target.closest('button')) return;
+    handle.setPointerCapture(event.pointerId);
+    pull = { id: event.pointerId, start: event.clientY };
+  };
+  handle.onpointermove = event => {
+    if (event.pointerId !== pull?.id) return;
+    dialog.style.transform = 'translateY(' + Math.max(0, event.clientY - pull.start) + 'px)';
+  };
+  handle.onlostpointercapture = handle.onpointercancel = handle.onpointerup = event => {
+    if (event.pointerId !== pull?.id) return;
+    if (event.type === 'pointerup' && event.clientY - pull.start > 60) dialog.close();
+    dialog.style.transform = '';
+    pull = null;
+  };
+  dialog.addEventListener('click', event => {
+    if (event.target !== dialog) return;
+    const bounds = dialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+  });
 }
-byId('prev').onclick = () => turn(-1);
-byId('next').onclick = () => turn(1);
-sheet.querySelector('.close').onclick = () => sheet.close();
+byId('personal').addEventListener('click', () => byId('menu').close());
 window.addEventListener('beforeinstallprompt', event => {
   event.preventDefault();
   installPrompt = event;
@@ -250,6 +426,8 @@ const standalone = matchMedia('(display-mode: standalone)').matches || navigator
 byId('install').hidden = Boolean(standalone);
 window.addEventListener('appinstalled', () => { byId('install').hidden = true; });
 byId('install').onclick = async () => {
+  byId('menu').close();
+  byId('star').hidden = true;
   if (installPrompt) {
     await installPrompt.prompt();
     await installPrompt.userChoice;
@@ -274,7 +452,18 @@ function loadEntries(items) {
       e.name, e.owner, e.owners?.join(' '), e.summary, e.keywords, e.grade, e.type, e.params, e.parentName,
       e.aliases?.join(' '), chapters.get(e.chapter)?.title, ...versions.map(v => v.originalText)
     ].join(' ').toLowerCase();
-    return { ...e, versions, search };
+    const people = [e.owner, ...(e.owners || [])].filter(Boolean).map(name => {
+      const { pinyin, initials } = BookIndex.prepare(name);
+      return pinyin + ' ' + initials;
+    }).join(' ');
+    return { ...e, versions, search, people, ...BookIndex.prepare(e.name), family: familyOf(e.type) };
+  });
+  const collator = new Intl.Collator('zh-CN-u-co-pinyin', { numeric: true });
+  entries.sort((a, b) => {
+    const x = a.initial === '#' ? '~' : a.initial;
+    const y = b.initial === '#' ? '~' : b.initial;
+    if (x !== y) return x < y ? -1 : 1;
+    return collator.compare(a.pinyin, b.pinyin) || collator.compare(a.name, b.name);
   });
   entryById = new Map(entries.map(entry => [entry.id, entry]));
   byId('coverage').textContent = entries.length.toLocaleString('zh-CN') + ' 条资料　／　正文及番外共 ' + chapters.size.toLocaleString('zh-CN') + ' 篇';
@@ -297,9 +486,9 @@ async function load() {
       scope.add(new Option('面板原文', 'panels'), 1);
       scope.add(new Option('正文描述', 'narration'), 2);
       scope.add(new Option('正文线索', 'clues'), 3);
-      byId('q').placeholder = '搜索条目、持有者或原文';
+      byId('q').placeholder = '搜词条、拼音、持有者或原文';
       byId('q').setAttribute('aria-label', byId('q').placeholder);
-      document.querySelector('footer').before(document.querySelector('.local-import'), byId('local-status'));
+      byId('more').classList.add('unlocked');
     }
     personal = true;
     loadEntries(items);

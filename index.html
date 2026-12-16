@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#173e38">
-  <meta name="description" content="检索《游戏入侵》全书的技能、天赋、奇物与章节出处。">
+  <meta name="theme-color" content="#302868">
+  <meta name="description" content="《游戏入侵》百科全书，按拼音、名称、持有者或效果查阅技能、天赋、奇物和珍宝。">
   <title>游戏入侵 · 百科全书</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -13,69 +13,112 @@
   <script src="./app.js" type="module"></script>
 </head>
 <body>
-  <header>
-    <div class="bar">
-      <span class="brand"><i aria-hidden="true">册</i> 载酒资料馆</span>
-      <button id="personal" disabled>个人版</button>
-      <button id="install">安装到手机</button>
-    </div>
-    <div class="hero">
-      <p>猫不秃 著</p>
-      <h1>游戏入侵<span>百科全书</span></h1>
-      <p id="coverage">全书技能、天赋与奇物索引</p>
-    </div>
-  </header>
-  <main>
-    <section aria-label="检索与筛选">
-      <label class="search">
-        <span aria-hidden="true">⌕</span>
-        <input type="search" id="q" placeholder="搜索条目、持有者或效果" aria-label="搜索条目、持有者或效果">
-      </label>
-      <div class="filters">
-        <label>资料范围
-          <select id="scope">
-            <option value="typed">已归类</option>
-            <option value="notes">有效果摘记</option>
-            <option value="pending">待考据</option>
-            <option value="all">全部资料</option>
-          </select>
-        </label>
-        <label>类别<select id="category"><option value="">全部类别</option></select></label>
+  <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 4.5v14c4-.5 7-.5 10 1.5 3-2 6-2 10-1.5v-14C19 4 15 4 12 6v14"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M5.5 5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v16L12 16.5 5.5 21Z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3.7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.4" cy="10.4" r="7.3"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 7h8m5 0h5M3 17h5m5 0h8"/><circle cx="13.5" cy="7" r="2.5"/><circle cx="10.5" cy="17" r="2.5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 6h11M3 11h8M3 16h5m9-11v14l-4-4m4 4 4-4"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></symbol>
+  </svg>
+  <div class="app">
+    <header>
+      <div class="hero">
+        <div class="wordmark">
+          <h1>游戏入侵</h1>
+          <div class="subline"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>百科全书<span id="count" role="status">载入中</span></div>
+        </div>
+        <div class="tools">
+          <button id="saved" aria-label="我的收藏" aria-pressed="false" title="我的收藏"><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg></button>
+          <button id="more" aria-label="更多设置" title="更多设置"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+        </div>
       </div>
-    </section>
-    <p id="personal-notice" role="status"></p>
-    <details class="local-import">
-      <summary>导入本机原文</summary>
-      <p>选择自己的 TXT 后，在词条详情中阅读同名位置的上下文。文本保存在当前浏览器，可离线查看。</p>
-      <input id="local-file" type="file" accept=".txt,text/plain" aria-label="导入本机 TXT" disabled>
-    </details>
-    <p id="local-status" role="status"></p>
-    <div class="listhead">
-      <h2>条目索引</h2>
-      <span id="count" role="status">正在载入…</span>
-    </div>
-    <div id="results"></div>
-    <nav aria-label="分页">
-      <button id="prev" disabled>上一页</button>
-      <span id="page"></span>
-      <button id="next" disabled>下一页</button>
-    </nav>
-    <footer>含全书剧透 · 部分资料仍待考据 <span id="offline"></span></footer>
-  </main>
+      <div class="search">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="search" id="q" placeholder="搜词条、拼音、持有者或效果" aria-label="搜词条、拼音、持有者或效果" enterkeyhint="search" autocomplete="off" spellcheck="false">
+        <button id="clear" aria-label="清空搜索" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <button id="filters" aria-label="筛选范围与类别" title="筛选范围与类别"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg></button>
+      </div>
+      <nav id="tabs" aria-label="快捷分类"></nav>
+    </header>
+    <main>
+      <div id="line">
+        <div id="position"><strong id="letter"></strong><span id="section-count"></span></div>
+        <button id="reset" hidden><span></span><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <button id="sort" title="切换排序"><svg class="icon" aria-hidden="true"><use href="#i-sort"/></svg><span>拼音排序</span></button>
+      </div>
+      <div id="viewport" tabindex="0" aria-label="词条目录"><div id="results"></div></div>
+      <div id="track" hidden>
+        <div id="rail" role="slider" tabindex="0" aria-label="滑动浏览词条" aria-orientation="vertical" aria-valuemin="1" aria-describedby="rail-info"></div>
+      </div>
+      <aside id="preview" hidden aria-hidden="true">
+        <div class="preview-top"><b id="preview-key"></b><span id="preview-counter"></span></div>
+        <div id="preview-names"></div>
+        <div id="preview-meta"></div>
+        <p id="preview-tip"></p>
+      </aside>
+    </main>
+  </div>
   <dialog id="sheet" aria-labelledby="entry-title">
     <div class="sheet-nav">
-      <button id="back" hidden>返回上条</button>
-      <button class="close" aria-label="关闭详情">关闭</button>
+      <button id="back" aria-label="返回上条" hidden><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>返回</button>
+      <button id="star" aria-label="收藏词条" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg></button>
+      <button class="close" aria-label="关闭详情"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <article id="detail"></article>
   </dialog>
+  <dialog id="options" aria-labelledby="options-title">
+    <div class="sheet-nav">
+      <h2 id="options-title">筛选词条</h2>
+      <button class="close" aria-label="关闭筛选"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <form id="filter-form">
+      <label>资料范围<select id="scope">
+        <option value="typed">已归类</option>
+        <option value="notes">有效果摘记</option>
+        <option value="pending">待考据</option>
+        <option value="all">全部资料</option>
+      </select></label>
+      <label>具体类别<select id="category"><option value="">全部类别</option></select></label>
+      <div class="actions"><button id="reset-filter" type="button">重置</button><button class="primary">查看结果</button></div>
+    </form>
+  </dialog>
+  <dialog id="menu" aria-labelledby="menu-title">
+    <div class="sheet-nav">
+      <h2 id="menu-title">我的百科</h2>
+      <button class="close" aria-label="关闭设置"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="settings">
+      <button id="personal" disabled>个人版</button>
+      <button id="install"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>安装到手机</button>
+      <details class="local-import">
+        <summary><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>导入本机原文</summary>
+        <p>选择 TXT 文件后，可在详情中查阅同名位置的上下文。文本只保存在当前浏览器。</p>
+        <input id="local-file" type="file" accept=".txt,text/plain" aria-label="导入本机 TXT" disabled>
+      </details>
+    </div>
+    <p id="local-status" role="status"></p>
+    <h3>如何滑动索引</h3>
+    <p id="rail-info">在右侧上下滑动，松手跳到对应分组。停住片刻，再上下滑动可逐条选择，松手打开详情。滑到屏幕中间即可取消。下拉卡片顶部可关闭详情。</p>
+    <footer>
+      <div id="coverage"></div>
+      <span id="offline"></span> <span id="personal-notice" role="status"></span>
+    </footer>
+  </dialog>
   <dialog id="access" aria-labelledby="access-title">
-    <button class="close" aria-label="关闭个人版">关闭</button>
-    <h2 id="access-title">解锁原文</h2>
+    <div class="sheet-nav">
+      <h2 id="access-title">解锁原文</h2>
+      <button class="close" aria-label="关闭个人版"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
     <p id="access-info">扫码或粘贴个人码，在当前浏览器中查看原文。解锁成功后，这台设备会记住个人码。</p>
     <form id="unlock-form">
       <input id="code" type="password" aria-label="个人码" autocomplete="off" placeholder="32 位个人码" required>
-      <button id="unlock">解锁</button>
+      <button class="primary" id="unlock">解锁</button>
     </form>
     <button id="sign-out" hidden>退出个人版</button>
     <p id="access-status" role="status"></p>

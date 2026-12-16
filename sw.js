@@ -1,7 +1,7 @@
 const base = self.registration.scope;
 const prefix = 'game-skills:' + base + ':';
-const cacheName = prefix + 'e6818e116268eb7b';
-const files = ["index.html", "app.js", "local-reader.js", "personal.js", "style.css", "manifest.webmanifest", "catalog.json", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
+const cacheName = prefix + '13d8cac89c5b106d';
+const files = ["index.html", "app.js", "indexing.js", "rail.js", "local-reader.js", "personal.js", "style.css", "horizon.svg", "emblems.svg", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "catalog.json"];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
@@ -19,14 +19,24 @@ self.addEventListener('activate', event => {
         await caches.delete(key);
       }
     }
-    // A QR scan can open an old cached page that predates support for personal libraries.
+    // Only run on an actual cache transition, never on first install or a normal navigation.
     if (!upgraded) return;
     const windows = await self.clients.matchAll({ type: 'window' });
-    for (const client of windows) {
+    // Upgrade the foreground app once. Leave other tabs alone, including background readers.
+    // QR scans can also open an older page without personal-library support.
+    const foreground = windows.filter(client => client.focused && client.visibilityState === 'visible');
+    const scan = foreground.find(client => {
       const url = new URL(client.url);
-      if (url.searchParams.get('personal') === '1' && url.hash.startsWith('#unlock=')) {
-        // Navigation can only finish after this worker has activated.
-        client.navigate(client.url).catch(() => {});
+      return url.searchParams.get('personal') === '1' && url.hash.startsWith('#unlock=');
+    });
+    // Multiple windows can report focus. Avoid discarding an unrelated reader's current view.
+    const current = scan || (foreground.length === 1 ? foreground[0] : null);
+    if (current) {
+      const url = new URL(current.url);
+      const appHome = url.href === base || url.href === new URL('index.html', base).href;
+      if (appHome || scan) {
+        // Navigation must not block activation: loading the new page needs the new worker.
+        current.navigate(current.url).catch(() => {});
       }
     }
   })());
