@@ -2,6 +2,13 @@
 const keyName = 'game-skills.personal.key';
 const dataURL = new URL('./personal.bin', location.href);
 const cacheName = 'personal-library-v1';
+const revision = 'dce6bd1e52965ba770eeae9bf22a9096f22640b80feacd414c016f2443a590a1';
+
+async function currentEdition(response) {
+  if (!revision) return true;
+  const hash = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer());
+  return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('') === revision;
+}
 
 function takeCode() {
   const hash = new URLSearchParams(location.hash.slice(1));
@@ -39,7 +46,7 @@ async function readLibrary(code, refresh) {
   } catch {
     // Private browsing may disable storage while still allowing in-memory reading.
   }
-  if (stored && !refresh) {
+  if (stored && !refresh && await currentEdition(stored)) {
     try {
       return { entries: await decrypt(stored.clone(), code), cached: true };
     } catch {
@@ -48,10 +55,12 @@ async function readLibrary(code, refresh) {
   }
   let response;
   try {
-    response = await fetch(dataURL, { cache: 'reload' });
-    if (!response.ok) throw new Error('missing data');
+    const download = new URL(dataURL);
+    if (revision) download.searchParams.set('rev', revision.slice(0, 16));
+    response = await fetch(download, { cache: 'reload' });
+    if (!response.ok || !await currentEdition(response)) throw new Error('missing data');
   } catch {
-    if (stored) return { entries: await decrypt(stored, code), cached: true };
+    if (stored) return { entries: await decrypt(stored, code), cached: true, stale: !await currentEdition(stored) };
     throw new Error('资料包暂时无法下载，请联网后重试。');
   }
   const entries = await decrypt(response.clone(), code);
@@ -98,7 +107,7 @@ export function setupPersonal(changeCatalog) {
     status.textContent = '正在解锁原文…';
     notice.textContent = '正在解锁原文…';
     try {
-      const { entries, cached } = await readLibrary(code, refresh);
+      const { entries, cached, stale } = await readLibrary(code, refresh);
       changeCatalog(entries);
       activeCode = code;
       button.textContent = '原文已解锁';
@@ -112,6 +121,7 @@ export function setupPersonal(changeCatalog) {
         // A private window may reject localStorage access.
       }
       notice.textContent = savedCode() !== code ? '当前浏览器无法记住个人码，下次打开需重新解锁。'
+        : stale ? '正在使用旧版离线资料，联网后重开可更新。'
         : cached ? '本机已缓存原文' : '已解锁，浏览器未能保存离线资料包。';
       dialog.close();
     } catch (error) {

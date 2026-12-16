@@ -190,6 +190,8 @@ dialog p:empty { display: none }
 .detail-head .emblem { width: 54px; height: 54px; border-radius: 16px }
 dialog small { display: block; font-size: 13px; color: var(--muted); margin-top: 5px }
 .source, .local-reader { margin-bottom: 20px }
+.no-description { background: #f6f5fb; border-radius: 14px; font-size: 14px; padding: 14px 16px }
+.reference .passage { font-size: 14px; margin-top: 0; color: #686278 }
 .source > small { color: #6a55ab }
 .passage { margin: 10px 0; padding: 16px; font-size: 16px; white-space: pre-wrap; line-height: 1.9; background: #f8f7fd; border-radius: 15px }
 .stats, .reader-controls, .related, .chapters { display: flex; flex-wrap: wrap; gap: 8px }

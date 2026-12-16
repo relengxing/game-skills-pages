@@ -73,8 +73,9 @@ function inScope(entry, scope) {
     case 'typed':
       if (personal && entry.type === '名称线索') return false;
       return !pending || (personal && entry.status === '面板待分类' && entry.versions.length > 0);
+    case 'described': return entry.versions.length > 0;
     case 'panels': return entry.versions.some(v => v.descriptionType === '面板原文');
-    case 'narration': return entry.descriptionType === '正文描述';
+    case 'narration': return entry.versions.some(v => v.descriptionType === '正文描述');
     case 'clues': return entry.descriptionType === '正文线索';
     case 'pending': return pending;
     case 'notes': return entry.status === '效果已摘记';
@@ -98,7 +99,8 @@ function rowFor(e) {
     const row = element('button', '', 'entry');
     const info = element('span', '', 'row-info');
     const source = e.owner || e.owners?.[0] || '';
-    const metadata = element('small', e.type + (source ? ' · ' + source : ''));
+    const fields = [e.type, personal && !e.versions.length && '仅有出处', source];
+    const metadata = element('small', fields.filter(Boolean).join(' · '));
     info.append(element('b', e.name), metadata);
     row.entry = e;
     row.append(emblem(e), info, element('span', chapterName(e.chapter), 'row-chapter'));
@@ -158,8 +160,8 @@ function filter() {
     if (!query) return true;
     const name = e.name.toLowerCase();
     e.direct = name.includes(query) || e.aliases?.some(alias => alias.toLowerCase().includes(query)) ||
-      (latin && (e.pinyin.includes(letters) || e.initials.includes(letters)));
-    e.priority = name === query || e.pinyin === letters || e.initials === letters ? 0 :
+      (latin && (e.pinyin.includes(letters) || e.initials.includes(letters) || e.aliasReadings.some(s => s.includes(letters))));
+    e.priority = name === query || e.aliases?.includes(query) || e.pinyin === letters || e.initials === letters || e.aliasReadings.includes(letters) ? 0 :
       name.startsWith(query) || e.pinyin.startsWith(letters) || e.initials.startsWith(letters) ? 1 : 2;
     return e.direct || e.search.includes(query) || (latin && e.people.includes(letters));
   });
@@ -200,13 +202,24 @@ function matchingVersion(entry) {
     const index = entry.versions.findIndex(v => v.originalText.toLowerCase().includes(query));
     if (index >= 0) return index;
   }
+  if (active.scope === 'narration') {
+    const index = entry.versions.findIndex(v => v.descriptionType === '正文描述');
+    if (index >= 0) return index;
+  }
   return entry.versions[entry.defaultIndex] ? entry.defaultIndex : 0;
 }
 
 function addVersions(body, entry, index) {
   const versions = entry.versions;
   if (!versions.length) {
-    body.append(element('p', '目前仅定位到名称，暂缺可核对的描述。'));
+    body.append(element('p', '只查到名称或相关情节，暂未核实这个词条的具体效果。', 'no-description'));
+    if (entry.clue) {
+      const reference = element('details', '', 'reference');
+      const clue = entry.clue;
+      reference.append(element('summary', '查看出处 · ' + chapterName(clue.chapter) + '第 ' + clue.line + ' 段'),
+        element('div', clue.originalText, 'passage'));
+      body.append(reference);
+    }
     return;
   }
   const source = element('section', '', 'source');
@@ -225,7 +238,8 @@ function addVersions(body, entry, index) {
   picker.setAttribute('aria-label', '原文记录');
   versions.forEach((version, i) => {
     const chapter = version.chapterTitle || chapters.get(String(version.chapter))?.title || chapterName(version.chapter);
-    const label = version.descriptionType + ' · ' + chapter + (version.line ? ' · 第' + version.line + '段' : '');
+    const range = version.endLine > version.line ? version.line + '–' + version.endLine : version.line;
+    const label = version.descriptionType + ' · ' + chapter + (range ? ' · 第' + range + '段' : '');
     if (versions.length === 1) source.append(element('small', label));
     else picker.add(new Option((i + 1) + '/' + versions.length + '　' + label, i));
   });
@@ -285,6 +299,7 @@ function showEntry(e, index = matchingVersion(e), scroll = 0) {
   const head = element('div', '', 'detail-head');
   const info = element('div');
   info.append(title, element('small', byline.filter(Boolean).join(' · ')));
+  if (e.aliases?.length) info.append(element('small', '又称 ' + e.aliases.join('、')));
   head.append(emblem(e), info);
   body.replaceChildren(head);
   const chapter = chapters.get(e.chapter);
@@ -292,6 +307,11 @@ function showEntry(e, index = matchingVersion(e), scroll = 0) {
     addVersions(body, e, index);
     addRelated(body, e);
   } else if (chapter) {
+    if (e.summary) {
+      body.append(element('small', '效果摘记 · ' + chapterName(e.chapter)), element('div', e.summary, 'passage'));
+    } else if (e.type === '药剂与炼金制品') {
+      body.append(element('p', '暂未核实这一种药剂的具体效果。', 'no-description'));
+    }
     const citation = element('p');
     citation.append(chapterLink(chapter, e.name, '查看章节原文 · ' + chapter.title));
     body.append(citation);
@@ -300,7 +320,7 @@ function showEntry(e, index = matchingVersion(e), scroll = 0) {
   const notes = element('details', '', 'notes');
   notes.append(element('summary', '资料摘记与参数'));
   for (const [label, value] of [
-    ['效果摘记', e.summary], ['面板检索词', e.keywords], ['参数及出处', e.params], ['同名等级记录', e.grade]
+    ['资料摘记', personal && e.summary], ['面板检索词', e.keywords], ['参数及出处', e.params], ['同名等级记录', e.grade]
   ]) {
     if (value) notes.append(element('p', label + '　' + value));
   }
@@ -448,6 +468,9 @@ function loadEntries(items) {
   entries = items.map(e => {
     let versions = e.versions?.filter(v => v.originalText) || [];
     if (!versions.length && e.originalText) versions = [e];
+    // Older offline libraries stored reference-only paragraphs in the version list.
+    const clue = e.clue || versions.find(v => v.descriptionType === '正文线索');
+    versions = versions.filter(v => v.descriptionType !== '正文线索');
     const search = [
       e.name, e.owner, e.owners?.join(' '), e.summary, e.keywords, e.grade, e.type, e.params, e.parentName,
       e.aliases?.join(' '), chapters.get(e.chapter)?.title, ...versions.map(v => v.originalText)
@@ -456,7 +479,11 @@ function loadEntries(items) {
       const { pinyin, initials } = BookIndex.prepare(name);
       return pinyin + ' ' + initials;
     }).join(' ');
-    return { ...e, versions, search, people, ...BookIndex.prepare(e.name), family: familyOf(e.type) };
+    const aliasReadings = (e.aliases || []).flatMap(alias => {
+      const { pinyin, initials } = BookIndex.prepare(alias);
+      return [pinyin, initials];
+    });
+    return { ...e, clue, versions, search, people, aliasReadings, ...BookIndex.prepare(e.name), family: familyOf(e.type) };
   });
   const collator = new Intl.Collator('zh-CN-u-co-pinyin', { numeric: true });
   entries.sort((a, b) => {
@@ -483,9 +510,10 @@ async function load() {
     if (!personal) {
       const scope = byId('scope');
       scope.options[0].text = '主要词条';
-      scope.add(new Option('面板原文', 'panels'), 1);
-      scope.add(new Option('正文描述', 'narration'), 2);
-      scope.add(new Option('正文线索', 'clues'), 3);
+      scope.add(new Option('有原文说明', 'described'), 1);
+      scope.add(new Option('面板原文', 'panels'), 2);
+      scope.add(new Option('正文描述', 'narration'), 3);
+      scope.add(new Option('仅有出处', 'clues'), 4);
       byId('q').placeholder = '搜词条、拼音、持有者或原文';
       byId('q').setAttribute('aria-label', byId('q').placeholder);
       byId('more').classList.add('unlocked');

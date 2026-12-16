@@ -1,6 +1,6 @@
 const base = self.registration.scope;
 const prefix = 'game-skills:' + base + ':';
-const cacheName = prefix + '13d8cac89c5b106d';
+const cacheName = prefix + '5f9a877dffc6c6ca';
 const files = ["index.html", "app.js", "indexing.js", "rail.js", "local-reader.js", "personal.js", "style.css", "horizon.svg", "emblems.svg", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "catalog.json"];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -43,7 +43,7 @@ self.addEventListener('activate', event => {
 });
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || !event.request.url.startsWith(base)) return;
-  if (event.request.url === new URL('personal.bin', base).href) return;
+  if (new URL(event.request.url).pathname === new URL('personal.bin', base).pathname) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
     const key = event.request.mode === 'navigate' ? new URL('index.html', base).href : event.request;
