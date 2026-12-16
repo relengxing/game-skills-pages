@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#101434">
-  <meta name="description" content="从一万种原创神赐天赋中抽取你的天赋。免费单抽与十连抽，收集属于你的天赋图鉴。">
+  <meta name="description" content="抽取你的神赐天赋，探索一整套技能的用法和代价。免费单抽与十连抽，收集属于你的天赋图鉴。">
   <title>神赐天赋 · 游戏入侵百科</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -39,7 +39,7 @@
       <section id="home">
         <div class="intro">
           <h1>神赐天赋</h1>
-          <div class="kicker"><i></i>原创娱乐 · 10,000 种天赋<i></i></div>
+          <div class="kicker"><i></i><span id="pool-size">原创娱乐</span><i></i></div>
         </div>
         <div class="pedestal" aria-hidden="true"><div></div></div>
         <button id="deck" aria-label="翻开一张，抽取神赐天赋" disabled>
@@ -67,7 +67,7 @@
   <dialog id="guide" aria-labelledby="guide-title">
     <button aria-label="关闭" id="dismiss"><svg><use href="#close"/></svg></button>
     <h2 id="guide-title">抽取概率</h2>
-    <p>每档 1,000 种原创天赋。每次独立随机，十连与单抽概率相同，可重复获得。</p>
+    <p>单抽和十连的等级概率相同。先抽等级，再从该等级抽取一整套天赋。十连内不会重复。</p>
     <div id="weights"></div>
     <p>免费不限次，无保底。天赋与概率为娱乐设定，和原著百科分开。图鉴与收藏仅保存在当前浏览器。</p>
   </dialog>

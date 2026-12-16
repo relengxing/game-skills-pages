@@ -179,6 +179,11 @@ h2:focus { outline: none }
 .profile-sub button { color: #f2e7ca; font-size: 13px; min-height: 41px; min-width: 41px }
 .profile-sub button svg { width: 19px }
 .favorite[aria-pressed=true] svg,.tile-top svg { fill: var(--gold); color: var(--gold) }
+.gift-intro {
+  margin: 2px 0 14px; padding: 10px 13px; background: #b2a0ff0f; border-left: 2px solid var(--accent);
+  color: #fff0d3; border-radius: 1px 10px 10px 1px; font: 600 15px/1.55 var(--serif); text-wrap: pretty;
+}
+.archive { display: flex; color: var(--gold); font-size: 14px; padding: 8px 17px; margin: -6px auto 14px; border: 1px solid var(--line); border-radius: 20px; background: #1618337a }
 .skill { padding-top: 12px; padding-bottom: 12px; border-top: 1px solid var(--line) }
 .skill:last-child { padding-bottom: 2px }
 .skill h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.4; color: var(--accent); font-weight: 630 }
@@ -224,6 +229,11 @@ dialog p { color: #d3ceee; font-size: 14px; line-height: 1.65; margin-top: 14px 
 #weights { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 18px 0 }
 #weights div { display: flex; justify-content: space-between; align-items: center; background: #ffffff0f; border-radius: 9px; padding: 10px 12px; font-size: 14px; font-variant-numeric: tabular-nums }
 #weights strong { font-size: 19px; text-shadow: none; color: var(--tone) }
+#weights small { color: var(--faint); font-size: 11px }
+@media (max-width: 365px) {
+  #weights div { padding: 9px 6px; font-size: 12px }
+  #weights strong { font-size: 16px }
+}
 @media (prefers-reduced-motion:no-preference) {
   .reveal .profile { animation: unfurl .64s cubic-bezier(.16,.76,.25,1.05) both }
   .reveal.legend .profile { animation-duration: .9s }

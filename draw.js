@@ -4,27 +4,32 @@ const $ = id => document.getElementById(id);
 const stage = $('stage');
 const screen = $('screen');
 const colors = ['#d3d8e6','#9ae5df','#a4eda1','#86cfff','#b8a5ff','#f4acff','#ffbf81','#ffe081','#ff99b9','#a1fff1'];
-const storageKey = 'game-skills.gifts.v1';
+const storageKey = 'game-skills.gifts.v2';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const stars = stardust($('particles'));
 const format = value => value.toLocaleString('zh-CN');
-const valid = id => Number.isInteger(id) && id >= 0 && id < 10000;
-const rankOf = id => Math.floor(id / 1000);
+const archived = id => Number.isInteger(id) && id >= 0 && id < 10000;
+const valid = id => Number.isSafeInteger(id) && (archived(id) || !!pool?.profiles[id]);
+const rankOf = id => archived(id) ? Math.floor(id / 1000) : pool.profiles[id].rank;
+const bestRank = ids => Math.max(...ids.map(rankOf));
 const url = new URL('./draw.html', location.href);
-let pool, pending, audio, messageTimer;
+let pool, pending, audio, messageTimer, archive, archiveRequest;
 let current = { view: 'home' };
 let filter = { saved: false, grade: '', query: '', limit: 50, top: 0 };
 
 function read() {
   const empty = { total: 0, counts: {}, recent: [], saved: [], fast: false, sound: false };
   try {
-    const data = JSON.parse(localStorage.getItem(storageKey));
-    if (data && Number.isSafeInteger(data.total) && data.counts &&
-        data.recent.every(valid) && data.saved.every(valid)) return data;
+    const data = JSON.parse(localStorage.getItem(storageKey) ?? localStorage.getItem('game-skills.gifts.v1'));
+    if (data && Number.isSafeInteger(data.total) && data.counts) {
+      data.recent = data.recent.filter(valid);
+      data.saved = data.saved.filter(valid);
+      return data;
+    }
   } catch { /* The game can also run entirely in memory. */ }
   return empty;
 }
-let book = read();
+let book;
 function save() {
   try { localStorage.setItem(storageKey, JSON.stringify(book)); }
   catch { notify('当前浏览器无法保存，图鉴只在本次打开时可用'); }
@@ -70,37 +75,45 @@ $('audio').onclick = () => {
   settings(); save();
 };
 $('fast').onclick = () => { book.fast = !book.fast; settings(); save(); };
-reduced.addEventListener('change', settings);
-settings();
+reduced.addEventListener('change', () => { if (book) settings(); });
 
 // Reject the short tail, so even the rarest profile has its advertised odds.
-function random1000() {
+function randomIndex(length) {
   const v = new Uint32Array(1);
-  do { crypto.getRandomValues(v); } while (v[0] >= 4294967000);
-  return v[0] % 1000;
+  const limit = Math.floor(2 ** 32 / length) * length;
+  do { crypto.getRandomValues(v); } while (v[0] >= limit);
+  return v[0] % length;
 }
-function roll() {
-  let n = random1000(), rank = 0;
+function roll(drawn) {
+  let n = randomIndex(1000), rank = 0;
   while (n >= pool.weights[rank]) n -= pool.weights[rank++];
-  return rank * 1000 + random1000();
+  const choices = pool.tiers[rank].filter(id => !drawn.includes(id));
+  return choices[randomIndex(choices.length)];
 }
 function talent(id) {
-  const [name, motif, ...indices] = pool.profiles[id];
+  if (!archived(id)) {
+    const entry = pool.profiles[id];
+    return { ...entry, grade: pool.grades[entry.rank], label: pool.themes[entry.theme] };
+  }
+  // Read-only old shares and previously owned cards. Never eligible for roll().
+  const [name, motif, ...indices] = archive.profiles[id];
   const rank = rankOf(id);
   const theme = Math.floor(id / 100) % 10;
-  return { name, rank, theme, grade: pool.grades[rank], label: pool.themes[theme],
-    skills: indices.map(i => pool.skills[i].map(s => s.replaceAll('{物}', motif))) };
+  const labels = ['被动','主动','天赋','专属'];
+  return { name, rank, theme, grade: archive.grades[rank], label: '旧版留存',
+    skills: [3,2,1,0].map(i => [labels[i], ...archive.skills[indices[i]].map(s => s.replaceAll('{物}', motif))]) };
 }
 function draw(count) {
   if (!pool || pending) return;
   clearNotice();
-  const ids = Array.from({ length: count }, roll);
+  const ids = [];
+  while (ids.length < count) ids.push(roll(ids));
   const fresh = ids.map(id => {
     const isNew = !book.counts[id];
     book.counts[id] = (book.counts[id] || 0) + 1;
     return isNew;
   });
-  const rank = rankOf(Math.max(...ids));
+  const rank = bestRank(ids);
   book.total += count;
   book.recent = [...new Set([...ids, ...book.recent])];
   save();
@@ -176,16 +189,16 @@ function sigil(theme) {
   return emblem;
 }
 function tile(id, isNew, click) {
-  const rank = rankOf(id);
+  const { rank, theme, name } = talent(id);
   const el = button('tile', '', click);
   el.style.setProperty('--tone', colors[rank]);
-  el.append(sigil(Math.floor(id / 100) % 10));
+  el.append(sigil(theme));
   const info = make('span', 'tile-info');
   const top = make('span', 'tile-top');
   top.append(make('strong', '', pool.grades[rank]));
   if (isNew) top.append(make('small', 'new', '初获'));
   if (book.saved.includes(id)) top.append(icon('star'));
-  info.append(top, make('span', 'tile-name', pool.profiles[id][0]));
+  info.append(top, make('span', 'tile-name', name));
   el.append(info);
   if (rank >= 6) el.classList.add('rare');
   return el;
@@ -207,7 +220,8 @@ function batch() {
   screen.append(panel);
 }
 async function share(id, entry) {
-  const link = url.href + '#gift=' + id;
+  // A different document URL survives an upgrade of a tab still running v1.
+  const link = url.href + '?gift=' + id;
   const text = '游戏入侵百科 · ' + entry.grade + ' 级神赐天赋「' + entry.name + '」';
   try {
     if (navigator.share) await navigator.share({ title: '神赐天赋', text, url: link });
@@ -253,13 +267,11 @@ function single() {
   if (book.counts[id]) desc.append(favorite);
   desc.append(send);
   card.append(top, desc);
-  const labels = ['被动','主动','天赋','专属'];
-  // Lead with the distinctive RPG ability, then the thematic gift and everyday uses.
-  for (const n of [3,2,1,0]) {
-    const [title, effect] = entry.skills[n];
+  if (entry.intro) card.append(make('p', 'gift-intro', entry.intro));
+  for (const [kind, title, effect] of entry.skills) {
     const section = make('section', 'skill');
     const heading = make('h3');
-    heading.append(make('small', '', labels[n]), document.createTextNode(title));
+    heading.append(make('small', '', kind), document.createTextNode(title));
     section.append(heading, make('p', '', effect));
     card.append(section);
   }
@@ -283,11 +295,21 @@ function single() {
 
 function collection() {
   const panel = make('div', 'album');
-  panel.append(make('h2', '', '我的图鉴'), make('p', 'count',
-    '已发现 ' + format(book.recent.length) + ' / 10,000　·　累计抽取 ' + format(book.total) + ' 次'));
+  const old = book.recent.filter(archived);
+  const activeCount = book.recent.length - old.length;
+  const isListed = id => archived(id) === !!filter.archive;
+  panel.append(make('h2', '', filter.archive ? '旧版留存' : '我的图鉴'), make('p', 'count',
+    filter.archive ? '保留之前获得的天赋，已退出抽取池' :
+    '已发现 ' + format(activeCount) + ' / ' + format(pool.size) + '　·　累计抽取 ' + format(book.total) + ' 次'));
+  if (old.length) {
+    panel.append(button('archive', filter.archive ? '返回新版图鉴' : '旧版留存 · ' + format(old.length), () => {
+      filter = { archive: !filter.archive, saved: false, grade: '', query: '', top: 0, limit: 50 };
+      render(current);
+    }));
+  }
   const controls = make('div', 'filters');
   const all = button('', '最近获得', () => switchList(false));
-  const saved = button('', '收藏 ' + book.saved.length, () => switchList(true), 'star');
+  const saved = button('', '收藏 ' + book.saved.filter(isListed).length, () => switchList(true), 'star');
   const grade = make('select');
   grade.setAttribute('aria-label', '筛选等级');
   grade.add(new Option('全部等级', ''));
@@ -308,10 +330,11 @@ function collection() {
   function update() {
     const q = filter.query.trim().toLowerCase();
     const list = (filter.saved ? book.saved : book.recent).filter(id => {
+      if (!isListed(id)) return false;
       if (filter.grade && String(rankOf(id)) !== filter.grade) return false;
       if (!q) return true;
       const t = talent(id);
-      return [t.name, t.label, ...t.skills.flat()].join(' ').toLowerCase().includes(q);
+      return [t.name, t.label, t.intro, ...t.skills.flat()].join(' ').toLowerCase().includes(q);
     });
     all.setAttribute('aria-pressed', !filter.saved);
     saved.setAttribute('aria-pressed', filter.saved);
@@ -348,12 +371,33 @@ function visit(state, replace = false, animate = false) {
   history[replace ? 'replaceState' : 'pushState'](state, '', url.href);
   render(state, animate);
 }
+async function showArchive(state) {
+  screen.hidden = true;
+  $('loading').textContent = '正在读取旧版留存…';
+  $('loading').hidden = false;
+  try {
+    archiveRequest ??= fetchData('gifts-v1.json');
+    archive = await archiveRequest;
+    if (current === state) render(state);
+  } catch {
+    archiveRequest = null;
+    if (current !== state) return;
+    filter.archive = false;
+    home();
+    notify('暂时读不到旧版留存，请联网后重试');
+  }
+}
 function render(state, animate = false) {
   current = state;
   const view = current.view;
+  if (!archive && (state.ids?.some(archived) || (view === 'album' && filter.archive))) {
+    showArchive(state);
+    return;
+  }
+  $('loading').hidden = true;
   stage.dataset.view = view;
   stage.classList.toggle('reveal', animate);
-  const rank = view === 'single' ? rankOf(current.ids[current.index]) : view === 'batch' ? rankOf(Math.max(...current.ids)) : 7;
+  const rank = view === 'single' ? rankOf(current.ids[current.index]) : view === 'batch' ? bestRank(current.ids) : 7;
   stage.style.setProperty('--accent', colors[rank]);
   stage.classList.toggle('legend', rank >= 6 && view !== 'home' && view !== 'album');
   $('return').querySelector('span').textContent = view === 'home' ? '百科' :
@@ -388,14 +432,22 @@ function route() {
   clearNotice();
   endAnimation();
   stars.settle();
-  const match = /^#gift=(\d{1,4})$/.exec(location.hash);
-  if (match) render({ view: 'single', ids: [Number(match[1])], index: 0, shared: true });
-  else render(history.state?.view ? history.state : { view: 'home' });
+  // V1 links use a fragment. Ignore unrelated URL query parameters.
+  const gift = new URLSearchParams(location.hash.slice(1) || location.search).get('gift');
+  const state = history.state;
+  if (/^\d{1,13}$/.test(gift) && valid(Number(gift))) {
+    render({ view: 'single', ids: [Number(gift)], index: 0, shared: true });
+  } else if (!gift && state?.view && (!state.ids || state.ids.every(valid))) {
+    render(state);
+  } else {
+    render({ view: 'home' });
+    if (gift) notify('这张天赋卡暂时找不到');
+  }
 }
 window.addEventListener('popstate', route);
 window.addEventListener('hashchange', route);
 window.addEventListener('storage', e => {
-  if (e.key !== storageKey) return;
+  if (e.key !== storageKey || !pool) return;
   book = read();
   settings();
   if (pool && !pending && current.view === 'album') {
@@ -408,23 +460,31 @@ $('dismiss').onclick = () => $('guide').close();
 $('guide').onclick = e => { if (e.target === $('guide') && e.clientY < $('guide').getBoundingClientRect().top) $('guide').close(); };
 function ready(data) {
   pool = data;
+  book = read();
+  settings();
+  pool.size = Object.keys(pool.profiles).length;
+  $('pool-size').textContent = '原创娱乐 · ' + format(pool.size) + ' 套天赋';
+  $('weights').replaceChildren();
   pool.grades.forEach((grade, rank) => {
     const row = make('div');
     row.style.setProperty('--tone', colors[rank]);
-    row.append(make('strong', '', grade), make('span', '', pool.weights[rank] / 10 + '%'));
+    row.append(make('strong', '', grade), make('small', '', pool.tiers[rank].length + ' 套'),
+      make('span', '', pool.weights[rank] / 10 + '%'));
     $('weights').append(row);
   });
-  $('loading').hidden = true;
-  for (const id of ['one','ten','deck','collection','odds']) $(id).disabled = false;
+  for (const id of ['one','ten','deck','collection','odds','audio']) $(id).disabled = false;
   route();
 }
+async function fetchData(file) {
+  const response = await fetch('./' + file);
+  if (!response.ok) throw new Error(file);
+  return response.json();
+}
 async function loadPool() {
-  for (const id of ['one','ten','deck','collection','odds']) $(id).disabled = true;
+  for (const id of ['one','ten','deck','collection','odds','audio','fast']) $(id).disabled = true;
   $('loading').textContent = '天赋加载中…';
   try {
-    const res = await fetch('./gifts.json');
-    if (!res.ok) throw new Error('pool');
-    ready(await res.json());
+    ready(await fetchData('gifts.json'));
   } catch {
     $('loading').textContent = '天赋暂时无法载入';
     $('loading').append(button('', '重试', loadPool));
