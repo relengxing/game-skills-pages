@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101434">
+  <meta name="description" content="从一万种原创神赐天赋中抽取你的天赋。免费单抽与十连抽，收集属于你的天赋图鉴。">
+  <title>神赐天赋 · 游戏入侵百科</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./draw.css">
+  <link rel="preload" href="./gifts.json" as="fetch" crossorigin>
+  <script type="module" src="./draw.js"></script>
+</head>
+<body>
+  <svg aria-hidden="true" width="0" height="0" class="icons" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="back" viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></symbol>
+    <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z M16 8q4 4 0 8m3-11q6 7 0 14"/></symbol>
+    <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z M16 10l5 5m0-5-5 5"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 4.5v14c4-.5 7-.5 10 1.5 3-2 6-2 10-1.5v-14C19 4 15 4 12 6v14"/></symbol>
+    <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 .9-5 5 1.25 7L12 18l-6.25 3.3L7 14.3l-5-5 7-.9Z"/></symbol>
+    <symbol id="share" viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M10 1Q11 11 20 12 11 13 10 23 9 13 0 12 9 11 10 1M19 0Q20 5 24 5 20 6 19 10 18 6 14 5 18 5 19 0M19 16Q20 19 23 20 20 20 19 24 18 20 15 20 18 19 19 16"/></symbol>
+  </svg>
+  <main id="stage" data-view="home">
+    <div class="sky"></div>
+    <canvas aria-hidden="true" id="particles"></canvas>
+    <div id="aura" aria-hidden="true"></div>
+    <nav>
+      <a href="./" id="return"><svg><use href="#back"/></svg><span>百科</span></a>
+      <button id="audio" aria-label="开启音效" aria-pressed="false"><svg><use href="#muted"/></svg></button>
+      <button id="collection"><svg><use href="#book"/></svg>我的图鉴</button>
+    </nav>
+    <div id="space">
+      <section id="home">
+        <div class="intro">
+          <h1>神赐天赋</h1>
+          <div class="kicker"><i></i>原创娱乐 · 10,000 种天赋<i></i></div>
+        </div>
+        <div class="pedestal" aria-hidden="true"><div></div></div>
+        <button id="deck" aria-label="翻开一张，抽取神赐天赋" disabled>
+          <span class="fan left"></span><span class="fan right"></span><span class="fan front"></span>
+        </button>
+        <div class="mantra">翻开命运的下一页</div>
+      </section>
+      <section id="screen" hidden aria-label="抽取结果"></section>
+    </div>
+    <div id="controls">
+      <div id="actions">
+        <button id="one" disabled><svg><use href="#spark"/></svg><span>抽取一次</span></button>
+        <button id="ten" disabled><span class="cards"></span><span>十连抽</span></button>
+      </div>
+      <div class="aux">
+        <button id="odds"><svg><use href="#info"/></svg>抽取概率</button>
+        <button id="fast" aria-pressed="false"><svg><use href="#check"/></svg>跳过动画</button>
+      </div>
+    </div>
+    <button id="skip" hidden>轻触跳过动画</button>
+    <div id="ascend" hidden aria-hidden="true"><strong></strong><span>神赐天赋</span></div>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <div id="loading" role="status">天赋加载中…</div>
+  </main>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <button aria-label="关闭" id="dismiss"><svg><use href="#close"/></svg></button>
+    <h2 id="guide-title">抽取概率</h2>
+    <p>每档 1,000 种原创天赋。每次独立随机，十连与单抽概率相同，可重复获得。</p>
+    <div id="weights"></div>
+    <p>免费不限次，无保底。天赋与概率为娱乐设定，和原著百科分开。图鉴与收藏仅保存在当前浏览器。</p>
+  </dialog>
+</body>
+</html>

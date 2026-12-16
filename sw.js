@@ -1,7 +1,7 @@
 const base = self.registration.scope;
 const prefix = 'game-skills:' + base + ':';
-const cacheName = prefix + '4ce10c45159bce0e';
-const files = ["index.html", "app.js", "indexing.js", "rail.js", "local-reader.js", "personal.js", "style.css", "horizon.svg", "emblems.svg", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "catalog.json"];
+const cacheName = prefix + '5f5e5fc60e3295ec';
+const files = ["index.html", "app.js", "indexing.js", "rail.js", "local-reader.js", "personal.js", "style.css", "horizon.svg", "emblems.svg", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "draw.html", "draw.css", "draw.js", "stardust.js", "oracle.svg", "firmament.svg", "sigils.svg", "catalog.json", "gifts.json"];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
@@ -46,7 +46,10 @@ self.addEventListener('fetch', event => {
   if (new URL(event.request.url).pathname === new URL('personal.bin', base).pathname) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    const key = event.request.mode === 'navigate' ? new URL('index.html', base).href : event.request;
+    const draw = new URL('draw.html', base);
+    const home = new URL('index.html', base);
+    const page = new URL(event.request.url).pathname === draw.pathname ? draw : home;
+    const key = event.request.mode === 'navigate' ? page.href : event.request;
     return await cache.match(key) || fetch(event.request);
   })());
 });

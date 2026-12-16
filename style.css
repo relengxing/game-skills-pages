@@ -57,6 +57,18 @@ h1::after {
   border: 1px solid #ffffff47; backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px)
 }
 .tools .icon { width: 21px; height: 21px }
+.summon-link {
+  display: inline-flex; gap: 4px; padding: 0 12px; align-items: center; border-radius: 22px;
+  border: 1px solid #ffe6af; background: linear-gradient(115deg,#fff3ca,#ffda94);
+  color: #522f54; font-size: 14px; font-weight: 650; box-shadow: 0 2px 12px #39227144
+}
+.summon-link svg { width: 18px; fill: #915e40 }
+@media (max-width: 365px) {
+  .summon-link { padding: 0 8px; font-size: 13px }
+  .summon-link svg { width: 14px }
+  .tools { margin-left: -10px }
+  .hero { padding-inline: 12px }
+}
 #saved[aria-pressed=true] { background: #ffecbc; color: #8f5013 }
 #saved[aria-pressed=true] svg, #star[aria-pressed=true] svg { fill: currentColor }
 #more.unlocked::after, .filtered::after { content: ''; position: absolute; right: 1px; top: 1px; border-radius: 50%; width: 7px; height: 7px; background: #8cf3cd; box-shadow: 0 0 0 2px #46398c }
@@ -273,7 +285,7 @@ footer { color: var(--muted); background: #f7f6fc; border-radius: 14px; padding:
   .hero { padding-top: calc(13px + env(safe-area-inset-top)) }
   .wordmark { display: none }
   .tools { position: absolute; right: var(--gutter) }
-  .search { margin: -56px calc(var(--gutter) + 96px) 10px var(--gutter); height: 45px }
+  .search { margin: -56px calc(var(--gutter) + 192px) 10px var(--gutter); height: 45px }
   #tabs { height: 40px; padding-top: 0 }
   #preview { top: 51%; padding: 10px 15px }
   .preview-top { margin-bottom: 1px }
