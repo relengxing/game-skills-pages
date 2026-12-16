@@ -67,15 +67,17 @@ function emblem(e) {
   return icon;
 }
 
+const passageKinds = { panels: '面板原文', narration: '正文描述', usage: '实战表现', rules: '规则原文' };
+
 function inScope(entry, scope) {
+  if (passageKinds[scope]) return entry.versions.some(v => v.descriptionType === passageKinds[scope]);
   const pending = ['名称待辨', '面板待分类'].includes(entry.status);
   switch (scope) {
     case 'typed':
       if (personal && entry.type === '名称线索') return false;
       return !pending || (personal && entry.status === '面板待分类' && entry.versions.length > 0);
     case 'described': return entry.versions.length > 0;
-    case 'panels': return entry.versions.some(v => v.descriptionType === '面板原文');
-    case 'narration': return entry.versions.some(v => v.descriptionType === '正文描述');
+    case 'unresolved': return !pending && entry.descriptionType === '正文线索';
     case 'clues': return entry.descriptionType === '正文线索';
     case 'pending': return pending;
     case 'notes': return entry.status === '效果已摘记';
@@ -94,17 +96,27 @@ function queryText() {
   return search.value.toLowerCase().trim();
 }
 
+function displayChapter(e) {
+  return e.versions[e.selected]?.chapter ?? e.chapter;
+}
+
 function rowFor(e) {
   if (!e.row) {
     const row = element('button', '', 'entry');
     const info = element('span', '', 'row-info');
-    const source = e.owner || e.owners?.[0] || '';
-    const fields = [e.type, personal && !e.versions.length && '仅有出处', source];
-    const metadata = element('small', fields.filter(Boolean).join(' · '));
-    info.append(element('b', e.name), metadata);
+    info.append(element('b', e.name), element('small'));
     row.entry = e;
-    row.append(emblem(e), info, element('span', chapterName(e.chapter), 'row-chapter'));
+    row.append(emblem(e), info, element('span', '', 'row-chapter'));
     e.row = row;
+  }
+  if (e.row.versionIndex !== e.selected) {
+    const selected = e.versions[e.selected];
+    const kind = selected?.descriptionType;
+    const badge = !selected ? '仅有出处' : [passageKinds.usage, passageKinds.rules].includes(kind) ? kind : '';
+    const fields = [e.type, personal && badge, e.owner || e.owners?.[0]];
+    e.row.querySelector('small').textContent = fields.filter(Boolean).join(' · ');
+    e.row.querySelector('.row-chapter').textContent = chapterName(displayChapter(e));
+    e.row.versionIndex = e.selected;
   }
   e.row.classList.toggle('bookmarked', bookmarks.has(e.id));
   return e.row;
@@ -140,7 +152,7 @@ updateTabs();
 
 function groupFor(e, query) {
   if (byChapter) {
-    const start = Math.floor((Number(e.chapter) - 1) / 100) * 100 + 1;
+    const start = Math.floor((Number(displayChapter(e)) - 1) / 100) * 100 + 1;
     if (!Number.isFinite(start)) return { key: '番', label: '番外' };
     return { key: String(start), label: '第 ' + start + '–' + Math.min(start + 99, 1458) + ' 章' };
   }
@@ -165,7 +177,10 @@ function filter() {
       name.startsWith(query) || e.pinyin.startsWith(letters) || e.initials.startsWith(letters) ? 1 : 2;
     return e.direct || e.search.includes(query) || (latin && e.people.includes(letters));
   });
-  if (byChapter) matches.sort((a, b) => (Number(a.chapter) || Infinity) - (Number(b.chapter) || Infinity));
+  for (const entry of matches) {
+    entry.selected = matchingVersion(entry, query);
+  }
+  if (byChapter) matches.sort((a, b) => (Number(displayChapter(a)) || Infinity) - (Number(displayChapter(b)) || Infinity));
   else if (query) matches.sort((a, b) => (a.direct ? a.priority : 3) - (b.direct ? b.priority : 3));
   const sections = new Map();
   for (const e of matches) {
@@ -196,17 +211,19 @@ function filter() {
   render([...sections.values()], empty);
 }
 
-function matchingVersion(entry) {
-  const query = queryText();
+function matchingVersion(entry, query = queryText()) {
+  const kind = passageKinds[active.scope];
+  const preferred = entry.versions[entry.defaultIndex] ? entry.defaultIndex : 0;
   if (query && !entry.name.toLowerCase().includes(query)) {
-    const index = entry.versions.findIndex(v => v.originalText.toLowerCase().includes(query));
+    const index = entry.versions.findIndex(v => (!kind || v.descriptionType === kind) &&
+      v.originalText.toLowerCase().includes(query));
     if (index >= 0) return index;
   }
-  if (active.scope === 'narration') {
-    const index = entry.versions.findIndex(v => v.descriptionType === '正文描述');
+  if (kind && entry.versions[preferred]?.descriptionType !== kind) {
+    const index = entry.versions.findIndex(v => v.descriptionType === kind);
     if (index >= 0) return index;
   }
-  return entry.versions[entry.defaultIndex] ? entry.defaultIndex : 0;
+  return preferred;
 }
 
 function addVersions(body, entry, index) {
@@ -244,11 +261,22 @@ function addVersions(body, entry, index) {
     else picker.add(new Option((i + 1) + '/' + versions.length + '　' + label, i));
   });
   if (versions.length > 1) source.append(picker);
-  source.append(text, stats, contextButton);
+  const note = element('p', '', 'evidence-note');
+  const reference = element('details', '', 'reference');
+  source.append(text, note, stats, contextButton, reference);
   body.append(source);
   function selectVersion() {
     const current = versions[picker.selectedIndex >= 0 ? picker.selectedIndex : 0];
     text.textContent = current.originalText;
+    note.textContent = current.evidenceNote ? '整理说明　' + current.evidenceNote : '';
+    reference.open = false;
+    reference.replaceChildren();
+    reference.hidden = !current.anchor;
+    if (current.anchor) {
+      const { chapter, line, originalText } = current.anchor;
+      reference.append(element('summary', '核对名称 · ' + chapterName(chapter) + '第 ' + line + ' 段'),
+        element('div', originalText, 'passage'));
+    }
     expanded = false;
     contextButton.textContent = '展开前后文';
     contextButton.setAttribute('aria-expanded', 'false');
@@ -511,9 +539,12 @@ async function load() {
       const scope = byId('scope');
       scope.options[0].text = '主要词条';
       scope.add(new Option('有原文说明', 'described'), 1);
-      scope.add(new Option('面板原文', 'panels'), 2);
-      scope.add(new Option('正文描述', 'narration'), 3);
-      scope.add(new Option('仅有出处', 'clues'), 4);
+      let position = 2;
+      for (const [value, label] of Object.entries(passageKinds)) {
+        scope.add(new Option(label, value), position++);
+      }
+      scope.add(new Option('仅有出处（已归类）', 'unresolved'), position++);
+      scope.add(new Option('仅有出处（全部）', 'clues'), position);
       byId('q').placeholder = '搜词条、拼音、持有者或原文';
       byId('q').setAttribute('aria-label', byId('q').placeholder);
       byId('more').classList.add('unlocked');

@@ -2,7 +2,7 @@
 const keyName = 'game-skills.personal.key';
 const dataURL = new URL('./personal.bin', location.href);
 const cacheName = 'personal-library-v1';
-const revision = 'dce6bd1e52965ba770eeae9bf22a9096f22640b80feacd414c016f2443a590a1';
+const revision = 'bb2ba6de1f7ccead7a878af011381212bf806c151e1cf0333039daf51e2b0e57';
 
 async function currentEdition(response) {
   if (!revision) return true;
