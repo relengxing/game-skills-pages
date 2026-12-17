@@ -143,14 +143,29 @@ nav a,nav button,#dismiss {
 #notice { pointer-events: none }
 #loading button { color: var(--gold); padding-left: 10px }
 /* Draw results */
-#screen { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 5px var(--pad) 18px; scrollbar-color: #968acd60 transparent }
-[data-view="single"] #screen { display: flex; flex-direction: column; padding-top: 2px }
+#screen {
+  position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch; scrollbar-width: thin; padding: 5px var(--pad) 18px;
+  scrollbar-color: #968acd60 transparent;
+}
+/* Keep the scrolling viewport separate from the auto-height card layout. */
+[data-view="single"] #screen { padding-block: 2px 0; touch-action: pan-y pinch-zoom }
+.reader { min-height: 100%; padding-bottom: 18px; display: flex; flex-direction: column }
+@media (pointer: coarse) {
+  [data-view="single"] #screen { scrollbar-width: none }
+  [data-view="single"] #screen::-webkit-scrollbar { display: none }
+  [data-view="single"] #space::after {
+    content: ''; position: absolute; right: 5px; top: 0; width: 3px; border-radius: 3px;
+    height: var(--thumb-size, 0); transform: translateY(var(--thumb-top, 0));
+    background: var(--accent); opacity: .6; pointer-events: none;
+  }
+}
 h2 { text-align: center; font: bold 28px/1.26 var(--serif); color: #ffebc1; letter-spacing: .08em }
 h2:focus { outline: none }
 .profile,.spread,.album,.pager { max-width: 555px; margin: auto; width: 100%; flex: none }
 .profile {
   --edge: color-mix(in srgb, var(--accent) 54%, #6e6db488);
-  position: relative; overflow: hidden; isolation: isolate; border: 1px solid var(--accent); border-color: var(--edge);
+  position: relative; overflow: clip; isolation: isolate; border: 1px solid var(--accent); border-color: var(--edge);
   background: linear-gradient(155deg,#262854fa,#171734f5 75%);
   border-radius: 25px 7px; padding: clamp(16px,4.7vw,25px);
   box-shadow: inset 0 0 32px #7978e323,0 6px 18px #09072157;
@@ -235,9 +250,9 @@ dialog p { color: #d3ceee; font-size: 14px; line-height: 1.65; margin-top: 14px 
   #weights strong { font-size: 16px }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .reveal .profile { animation: unfurl .64s cubic-bezier(.16,.76,.25,1.05) both }
+  .reveal .profile { animation: unfurl .64s cubic-bezier(.16,.76,.25,1.05) backwards }
   .reveal.legend .profile { animation-duration: .9s }
-  .reveal .profile .skill { animation: rise .36s .2s ease-out both }
+  .reveal .profile .skill { animation: rise .36s .2s ease-out backwards }
   .reveal .profile .skill:nth-of-type(2) { animation-delay: .27s }
   .reveal .profile .skill:nth-of-type(3) { animation-delay: .34s }
   .reveal .profile .skill:nth-of-type(4) { animation-delay: .41s }

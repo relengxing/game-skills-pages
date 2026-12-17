@@ -3,6 +3,7 @@ import { stardust } from './stardust.js';
 const $ = id => document.getElementById(id);
 const stage = $('stage');
 const screen = $('screen');
+const reader = make('div', 'reader');
 const colors = ['#d3d8e6','#9ae5df','#a4eda1','#86cfff','#b8a5ff','#f4acff','#ffbf81','#ffe081','#ff99b9','#a1fff1'];
 const storageKey = 'game-skills.gifts.v2';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -233,6 +234,24 @@ async function share(id, entry) {
     if (e.name !== 'AbortError') window.prompt('复制天赋链接', link);
   }
 }
+// The narrow thumb is a position indicator only. Native scrolling owns the gesture.
+function syncReaderScroll() {
+  if (screen.hidden || !reader.isConnected) return;
+  const height = screen.clientHeight, range = screen.scrollHeight - height;
+  const size = range > 1 ? Math.min(110, height * height / screen.scrollHeight) : 0;
+  const progress = range > 0 ? Math.min(1, Math.max(0, screen.scrollTop / range)) : 0;
+  const space = $('space');
+  space.style.setProperty('--thumb-size', size + 'px');
+  space.style.setProperty('--thumb-top', (height - size) * progress + 'px');
+}
+screen.addEventListener('scroll', syncReaderScroll, { passive: true });
+if (window.ResizeObserver) {
+  const observer = new ResizeObserver(syncReaderScroll);
+  observer.observe(screen);
+  observer.observe(reader);
+} else {
+  window.addEventListener('resize', syncReaderScroll);
+}
 function single() {
   const { ids, index, fresh, from, shared } = current;
   const id = ids[index], entry = talent(id);
@@ -275,21 +294,24 @@ function single() {
     section.append(heading, make('p', '', effect));
     card.append(section);
   }
-  screen.append(card);
+  reader.replaceChildren(card);
+  screen.append(reader);
   if (from === 'batch') {
     const pager = make('div', 'pager');
     const move = delta => visit({ ...current, index: (index + delta + ids.length) % ids.length }, true);
     pager.append(button('', '上一张', () => move(-1)), make('span', '', (index + 1) + ' / ' + ids.length),
       button('', '下一张', () => move(1)));
-    screen.prepend(pager);
+    reader.prepend(pager);
     let start;
-    card.ontouchstart = event => { start = event.touches.length === 1 ? event.touches[0] : null; };
-    card.ontouchend = event => {
+    card.addEventListener('touchstart', event => {
+      start = event.touches.length === 1 ? event.touches[0] : null;
+    }, { passive: true });
+    card.addEventListener('touchend', event => {
       if (!start || event.touches.length) return;
       const end = event.changedTouches[0];
       const dx = end.clientX - start.clientX, dy = end.clientY - start.clientY;
       if (Math.abs(dx) > Math.max(60, Math.abs(dy) * 2)) move(dx > 0 ? -1 : 1);
-    };
+    }, { passive: true });
   }
 }
 
@@ -412,6 +434,7 @@ function render(state, animate = false) {
   if (view === 'batch') batch();
   if (view === 'album') collection();
   if (view !== 'album') screen.scrollTop = 0;
+  if (view === 'single') syncReaderScroll();
   screen.setAttribute('aria-label', view === 'album' ? '我的图鉴' : '抽取结果');
   const title = screen.querySelector('h2');
   if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }

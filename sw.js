@@ -1,6 +1,6 @@
 const base = self.registration.scope;
 const prefix = 'game-skills:' + base + ':';
-const cacheName = prefix + '4c54842a795d9278';
+const cacheName = prefix + 'd5f0ce596fbc3060';
 const files = ["index.html", "app.js", "indexing.js", "rail.js", "local-reader.js", "personal.js", "style.css", "horizon.svg", "emblems.svg", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "draw.html", "draw.css", "draw.js", "stardust.js", "oracle.svg", "firmament.svg", "sigils.svg", "gifts-v1.json", "catalog.json", "gifts.json"];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
